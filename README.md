@@ -26,6 +26,9 @@ Batch-remove entries by `setVideoId`. Destructive; the assistant should confirm 
 ### `youtube_create_playlist` / `youtube_update_playlist` / `youtube_delete_playlist`
 Create (private by default, optionally seeded with videos), rename / edit description / change privacy, and delete playlists.
 
+### `youtube_refresh_cookies` / `youtube_install_yt_dlp`
+Self-healing auth: when cookies go stale, the assistant can re-export them from your browser directly (same as `bun run cookies`, no restart needed — the server picks up the new file on the next call), and install yt-dlp via Homebrew/pipx/pip if it's missing.
+
 ## Setup
 
 ```bash
@@ -70,7 +73,7 @@ bun run typecheck   # tsc --noEmit
 
 ## Caveats
 
-- **Cookies rotate.** Google rotates session cookies aggressively — sometimes within hours while the browser is open. When tools start failing with auth errors (or a playlist browse suddenly 404s), just re-run `bun run cookies`. It takes a second and needs no interaction.
+- **Cookies rotate.** Google rotates session cookies aggressively — sometimes within hours while the browser is open. Every stale-cookie symptom is detected and reported with a fix hint: 401/403s, private playlists 404ing as if nonexistent, and even 200 responses that YouTube served as logged-out (checked via the `logged_in` response flag, so stale cookies never silently return anonymous data). The assistant can recover on its own via `youtube_refresh_cookies`.
 - **Your cookies are account-level credentials**: `cookies.txt` can do anything your YouTube session can. It stays local (0600) and is only ever sent to youtube.com, but treat the file accordingly.
 - InnerTube is unofficial — if YouTube changes their response structure, tools return a diagnostic error pointing at where the JSON path broke (see `diagnoseJsonPath` in `src/util.ts`).
 - Deleted/private videos hidden by YouTube ("N unavailable videos are hidden") aren't listed and expose no handle to remove.

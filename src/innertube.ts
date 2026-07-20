@@ -2,7 +2,7 @@
 // browser cookies via SAPISID hash. This is the only way to reach Watch Later —
 // the official Data API has returned an empty list for WL since 2016 — and it
 // consumes no API quota, so the whole server runs on it.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { diagnoseJsonPath, formatDuration } from "./util";
@@ -23,18 +23,28 @@ interface CookieJar {
 }
 
 let cachedJar: CookieJar | null = null;
+let cachedMtimeMs = 0;
+
+const REFRESH_HINT =
+  "use the youtube_refresh_cookies tool (or run `bun run cookies` in the " +
+  "youtube-playlist-mcp directory)";
 
 // Accepts Netscape cookies.txt (yt-dlp / browser-extension exports) or a raw
-// "name=value; name2=value2" Cookie header string.
+// "name=value; name2=value2" Cookie header string. The parsed jar is cached,
+// but invalidated whenever the file changes on disk — so a cookie refresh
+// takes effect on the next call without restarting the server.
 function loadCookies(): CookieJar {
-  if (cachedJar) return cachedJar;
   if (!existsSync(COOKIES_PATH)) {
+    cachedJar = null;
     throw new Error(
       `No cookies found at ${COOKIES_PATH}. This server requires browser cookies — ` +
-        `run \`bun run cookies\` in the youtube-playlist-mcp directory to export them from ` +
-        `your browser.`,
+        `${REFRESH_HINT}.`,
     );
   }
+  const mtimeMs = statSync(COOKIES_PATH).mtimeMs;
+  if (cachedJar && mtimeMs === cachedMtimeMs) return cachedJar;
+  cachedJar = null;
+  cachedMtimeMs = mtimeMs;
   const text = readFileSync(COOKIES_PATH, "utf8");
   const cookies = new Map<string, string>();
   for (const line of text.split("\n")) {
@@ -54,8 +64,8 @@ function loadCookies(): CookieJar {
   const sapisid = cookies.get("SAPISID") ?? cookies.get("__Secure-3PAPISID");
   if (!sapisid) {
     throw new Error(
-      `Cookies at ${COOKIES_PATH} are missing SAPISID — export them while logged in to ` +
-        `youtube.com (re-run \`bun run cookies\`).`,
+      `Cookies at ${COOKIES_PATH} are missing SAPISID — the exported session may be logged ` +
+        `out. Log in to youtube.com in the browser, then ${REFRESH_HINT}.`,
     );
   }
   cachedJar = {
@@ -97,9 +107,27 @@ async function innertube(endpoint: string, body: object): Promise<any> {
     const message = data?.error?.message ?? res.statusText;
     const hint =
       res.status === 401 || res.status === 403
-        ? " Your cookies may have expired or been revoked — re-run `bun run cookies`."
-        : "";
+        ? ` Your cookies have expired or been revoked — ${REFRESH_HINT}, then retry.`
+        : res.status === 404
+          ? ` Note: with stale cookies, YouTube treats requests as anonymous, and the user's ` +
+            `own private playlists (including WL) 404 as if they don't exist — ${REFRESH_HINT} ` +
+            `and retry before concluding the ID is wrong.`
+          : "";
     throw new Error(`InnerTube ${endpoint} failed (${res.status}): ${message}.${hint}`);
+  }
+  // A 200 can still be an anonymous response (public playlists resolve without
+  // auth) — fail loudly instead of quietly serving logged-out data.
+  const trackingParams = data?.responseContext?.serviceTrackingParams;
+  if (Array.isArray(trackingParams)) {
+    const loggedIn = trackingParams
+      .flatMap((service: any) => service?.params ?? [])
+      .find((param: any) => param?.key === "logged_in")?.value;
+    if (loggedIn === "0") {
+      throw new Error(
+        `YouTube treated this request as logged-out — the cookies are stale. ` +
+          `${REFRESH_HINT.charAt(0).toUpperCase()}${REFRESH_HINT.slice(1)}, then retry.`,
+      );
+    }
   }
   return data;
 }

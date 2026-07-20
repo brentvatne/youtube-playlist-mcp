@@ -11,6 +11,7 @@ import {
   removeInnertubePlaylistItems,
   updateInnertubePlaylist,
 } from "./innertube";
+import { exportCookies, installYtDlp } from "./cookies";
 import { log } from "./util";
 
 const server = new McpServer({ name: "youtube", version: "0.2.0" });
@@ -140,6 +141,43 @@ server.registerTool(
     },
   },
   async (params) => runTool(() => deleteInnertubePlaylist(params)),
+);
+
+server.registerTool(
+  "youtube_refresh_cookies",
+  {
+    title: "Refresh YouTube cookies",
+    description:
+      "Re-export youtube.com cookies from the user's browser (via yt-dlp reading the browser's " +
+      "cookie store; requires the browser to be logged in to YouTube). Use this whenever tools " +
+      "fail with cookie/auth errors, logged-out responses, or suspicious 404s on the user's own " +
+      "playlists. Takes effect immediately — no server restart needed. On macOS a Keychain " +
+      "permission prompt may appear on the user's screen the first time.",
+    inputSchema: {
+      browser: z
+        .string()
+        .optional()
+        .describe(
+          'Cookie source: "chrome" (default), "safari", "firefox", "brave", "edge", or ' +
+            '"agent-browser" (a logged-in agent-browser session)',
+        ),
+    },
+  },
+  async (params) => runTool(async () => exportCookies(params.browser ?? "chrome")),
+);
+
+server.registerTool(
+  "youtube_install_yt_dlp",
+  {
+    title: "Install yt-dlp",
+    description:
+      "Install yt-dlp (needed by youtube_refresh_cookies to read browser cookie stores) if it " +
+      "is missing, trying Homebrew, then pipx, then pip --user. Installs software on the " +
+      "user's machine — only call when youtube_refresh_cookies reports yt-dlp is not found, " +
+      "and tell the user what is being installed.",
+    inputSchema: {},
+  },
+  async () => runTool(async () => installYtDlp()),
 );
 
 const transport = new StdioServerTransport();
