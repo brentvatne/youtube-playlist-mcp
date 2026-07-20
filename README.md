@@ -31,42 +31,35 @@ Self-healing auth: when cookies go stale, the assistant can re-export them from 
 
 ## Setup
 
-```bash
-bun install
-bun run cookies                 # reads your Chrome session via yt-dlp
-```
-
-`bun run cookies` uses `yt-dlp --cookies-from-browser` to decrypt your browser's cookie store (macOS prompts once for Keychain access); you must be logged in to YouTube in that browser. Only youtube.com cookies are kept, saved to `~/.config/youtube-playlist-mcp/cookies.txt` (0600). Variants:
+Clone and register — that's it. No install step, no build, no auth flow:
 
 ```bash
-bun run cookies safari          # or firefox, brave, edge, ...
-bun run cookies agent-browser   # from an agent-browser session you logged into
+git clone https://github.com/brentvatne/youtube-playlist-mcp.git
+claude mcp add youtube -s user -- ./youtube-playlist-mcp/src/index.ts
 ```
 
-Why not AppleScript? Scripting a browser only exposes `document.cookie`, which excludes the HttpOnly cookies (`SID`, `HSID`, `SSID`) that InnerTube auth requires.
-
-Register with Claude Code:
-
-```bash
-claude mcp add youtube -- bun run /path/to/youtube-playlist-mcp/src/index.ts
-```
-
-Or any MCP client via stdio:
+Or any MCP client via stdio (use the absolute path):
 
 ```json
 {
   "mcpServers": {
     "youtube": {
-      "command": "bun",
-      "args": ["run", "/path/to/youtube-playlist-mcp/src/index.ts"]
+      "command": "/path/to/youtube-playlist-mcp/src/index.ts"
     }
   }
 }
 ```
 
+The only prerequisite is [Bun](https://bun.sh). The entry point is a self-executing script (`#!/usr/bin/env bun`), and Bun auto-installs the two dependencies from its global cache on first launch — no `node_modules` is created, no `bun install` needed. First launch may take a few extra seconds while Bun fetches packages.
+
+**Auth happens on first use, from inside the session.** Ask the assistant to list your playlists: the `youtube_refresh_cookies` tool exports youtube.com cookies from your browser (and `youtube_install_yt_dlp` installs yt-dlp first if needed). You must be logged in to YouTube in that browser, and macOS will show a one-time Keychain prompt when your browser's cookie store is decrypted. Only youtube.com cookies are kept, saved to `~/.config/youtube-playlist-mcp/cookies.txt` (0600).
+
+Prefer to do it manually? `bun run cookies` from the repo does the same thing (`bun run cookies safari`, `firefox`, `brave`, `edge`, or `agent-browser` for other sources). Why not AppleScript? Scripting a browser only exposes `document.cookie`, which excludes the HttpOnly cookies (`SID`, `HSID`, `SSID`) that InnerTube auth requires.
+
 ## Development
 
 ```bash
+bun install         # dev dependencies (typescript) — only needed for development
 bun run smoke       # read-only test against the real API (requires cookies)
 bun run typecheck   # tsc --noEmit
 ```
