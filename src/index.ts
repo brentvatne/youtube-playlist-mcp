@@ -3,21 +3,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  addPlaylistItem,
-  getPlaylistItems,
-  listMyPlaylists,
-  removePlaylistItems,
-  updatePlaylist,
-} from "./youtube";
-import {
   addVideosToInnertubePlaylist,
   createInnertubePlaylist,
-  getWatchLater,
-  removeWatchLaterItems,
+  deleteInnertubePlaylist,
+  getInnertubePlaylistPage,
+  listMyPlaylists,
+  removeInnertubePlaylistItems,
+  updateInnertubePlaylist,
 } from "./innertube";
 import { log } from "./util";
 
-const server = new McpServer({ name: "youtube", version: "0.1.0" });
+const server = new McpServer({ name: "youtube", version: "0.2.0" });
 
 async function runTool(handler: () => Promise<object>) {
   try {
@@ -32,18 +28,20 @@ async function runTool(handler: () => Promise<object>) {
   }
 }
 
+// All tools use YouTube's internal API with the user's browser cookies (no API
+// quota, no OAuth). If a tool errors about cookies, tell the user to run
+// `bun run cookies` in the youtube-mcp directory.
+
 server.registerTool(
   "youtube_list_playlists",
   {
     title: "List my YouTube playlists",
     description:
-      "List the authenticated user's YouTube playlists with title, privacy, item count, and URL. " +
-      "Returns up to 50 per page; pass pageToken to continue.",
-    inputSchema: {
-      pageToken: z.string().optional().describe("Page token from a previous call's nextPageToken"),
-    },
+      "List the user's playlists with title, video count, and URL. Watch Later is not included " +
+      "here — access it via youtube_get_playlist_items with playlistId \"WL\".",
+    inputSchema: {},
   },
-  async (params) => runTool(() => listMyPlaylists(params)),
+  async () => runTool(() => listMyPlaylists()),
 );
 
 server.registerTool(
@@ -51,17 +49,20 @@ server.registerTool(
   {
     title: "Get playlist items",
     description:
-      "Get one page (50 items) of videos in a playlist, enriched with duration, view count, and " +
-      "availability status — deleted/private/unavailable videos are flagged, which is useful for " +
-      "cleanup. Duplicates can be found by comparing videoId across pages. Each item includes a " +
-      "playlistItemId, which is what youtube_remove_playlist_items expects. Pass pageToken to " +
-      "fetch subsequent pages until nextPageToken is absent.",
+      "Get one page (~100 items) of videos in a playlist — use playlistId \"WL\" for Watch " +
+      "Later. Items include duration, availability status (deleted/private flagged), fuzzy view " +
+      "count and publish age, and a setVideoId (the entry ID that removal expects). Duplicates " +
+      "can be found by comparing videoId across pages. Pass continuationToken from the previous " +
+      "page's nextContinuationToken to continue; absent means done.",
     inputSchema: {
-      playlistId: z.string().describe("Playlist ID (from youtube_list_playlists)"),
-      pageToken: z.string().optional().describe("Page token from a previous call's nextPageToken"),
+      playlistId: z.string().describe('Playlist ID (from youtube_list_playlists, or "WL")'),
+      continuationToken: z
+        .string()
+        .optional()
+        .describe("Continuation token from a previous call's nextContinuationToken"),
     },
   },
-  async (params) => runTool(() => getPlaylistItems(params)),
+  async (params) => runTool(() => getInnertubePlaylistPage(params)),
 );
 
 server.registerTool(
@@ -69,98 +70,39 @@ server.registerTool(
   {
     title: "Remove videos from a playlist",
     description:
-      "Remove entries from a playlist by playlistItemId (NOT videoId — get playlistItemIds from " +
-      "youtube_get_playlist_items). This is destructive and cannot be undone; confirm with the " +
-      "user before removing. Note: each removal costs 50 YouTube API quota units out of a 10,000 " +
-      "daily default, so bulk cleanups are limited to roughly 190 removals per day.",
+      "Remove entries from a playlist (including Watch Later, playlistId \"WL\") by setVideoId " +
+      "(NOT videoId — get setVideoIds from youtube_get_playlist_items). Removals are batched in " +
+      "one request. This is destructive and cannot be undone; confirm with the user before " +
+      "removing.",
     inputSchema: {
-      playlistItemIds: z
-        .array(z.string())
-        .min(1)
-        .describe("playlistItemIds of the entries to remove"),
+      playlistId: z.string().describe('Playlist ID, or "WL" for Watch Later'),
+      setVideoIds: z.array(z.string()).min(1).describe("setVideoIds of the entries to remove"),
     },
   },
-  async (params) => runTool(() => removePlaylistItems(params)),
+  async (params) => runTool(() => removeInnertubePlaylistItems(params)),
 );
 
 server.registerTool(
-  "youtube_add_playlist_item",
+  "youtube_add_playlist_items",
   {
-    title: "Add a video to a playlist",
+    title: "Add videos to a playlist",
     description:
-      "Add a video to one of the user's playlists, optionally at a specific position. Useful for " +
-      "moving videos between playlists during cleanup (add to the destination, then remove from " +
-      "the source). Costs 50 quota units.",
+      "Add videos to one of the user's playlists (including Watch Later, playlistId \"WL\") in " +
+      "a single batched request. Useful for moving videos between playlists (add to the " +
+      "destination, then remove from the source). Keep batches to ~50 videoIds per call.",
     inputSchema: {
       playlistId: z.string().describe("Destination playlist ID"),
-      videoId: z.string().describe("Video ID to add"),
-      position: z.number().int().min(0).optional().describe("0-based position (default: end)"),
+      videoIds: z.array(z.string()).min(1).describe("Video IDs to add"),
     },
   },
-  async (params) => runTool(() => addPlaylistItem(params)),
-);
-
-server.registerTool(
-  "youtube_update_playlist",
-  {
-    title: "Update playlist metadata",
-    description:
-      "Update a playlist's title, description, and/or privacy. Omitted fields keep their current values.",
-    inputSchema: {
-      playlistId: z.string().describe("Playlist ID to update"),
-      title: z.string().optional().describe("New title"),
-      description: z.string().optional().describe("New description"),
-      privacyStatus: z.enum(["public", "unlisted", "private"]).optional().describe("New privacy"),
-    },
-  },
-  async (params) => runTool(() => updatePlaylist(params)),
-);
-
-server.registerTool(
-  "youtube_get_watch_later",
-  {
-    title: "Get Watch Later videos",
-    description:
-      "List the user's Watch Later playlist (~100 items per page; pass continuationToken to " +
-      "continue). Watch Later is unreachable via the official API, so this uses YouTube's " +
-      "internal API with browser cookies — if it errors about cookies, tell the user to run " +
-      "`bun run cookies` in the youtube-mcp directory. Each item has a setVideoId, which is " +
-      "what youtube_remove_watch_later_items expects.",
-    inputSchema: {
-      continuationToken: z
-        .string()
-        .optional()
-        .describe("Continuation token from a previous call's nextContinuationToken"),
-    },
-  },
-  async (params) => runTool(() => getWatchLater(params)),
-);
-
-server.registerTool(
-  "youtube_remove_watch_later_items",
-  {
-    title: "Remove videos from Watch Later",
-    description:
-      "Remove entries from Watch Later by setVideoId (NOT videoId — get setVideoIds from " +
-      "youtube_get_watch_later). This is destructive and cannot be undone; confirm with the " +
-      "user before removing. Removals are batched in one request and do not consume API quota.",
-    inputSchema: {
-      setVideoIds: z
-        .array(z.string())
-        .min(1)
-        .describe("setVideoIds of the Watch Later entries to remove"),
-    },
-  },
-  async (params) => runTool(() => removeWatchLaterItems(params)),
+  async (params) => runTool(() => addVideosToInnertubePlaylist(params)),
 );
 
 server.registerTool(
   "youtube_create_playlist",
   {
     title: "Create a playlist",
-    description:
-      "Create a new playlist (private by default), optionally seeded with videos. Uses browser " +
-      "cookies (like the Watch Later tools) so it consumes no API quota.",
+    description: "Create a new playlist (private by default), optionally seeded with videos.",
     inputSchema: {
       title: z.string().describe("Playlist title"),
       privacy: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]).optional().describe("Default PRIVATE"),
@@ -171,19 +113,33 @@ server.registerTool(
 );
 
 server.registerTool(
-  "youtube_add_playlist_items_bulk",
+  "youtube_update_playlist",
   {
-    title: "Bulk-add videos to a playlist",
+    title: "Update playlist metadata",
     description:
-      "Add many videos to one of the user's playlists in a single batched request. Uses browser " +
-      "cookies, so unlike youtube_add_playlist_item it consumes no API quota — prefer this for " +
-      "moving more than a handful of videos. Keep batches to ~50 videoIds per call.",
+      "Update a playlist's title, description, and/or privacy. Omitted fields are unchanged.",
     inputSchema: {
-      playlistId: z.string().describe("Destination playlist ID"),
-      videoIds: z.array(z.string()).min(1).describe("Video IDs to add"),
+      playlistId: z.string().describe("Playlist ID to update"),
+      title: z.string().optional().describe("New title"),
+      description: z.string().optional().describe("New description"),
+      privacy: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]).optional().describe("New privacy"),
     },
   },
-  async (params) => runTool(() => addVideosToInnertubePlaylist(params)),
+  async (params) => runTool(() => updateInnertubePlaylist(params)),
+);
+
+server.registerTool(
+  "youtube_delete_playlist",
+  {
+    title: "Delete a playlist",
+    description:
+      "Permanently delete one of the user's playlists. This is destructive and cannot be " +
+      "undone — always confirm with the user, and state the playlist title, before deleting.",
+    inputSchema: {
+      playlistId: z.string().describe("Playlist ID to delete"),
+    },
+  },
+  async (params) => runTool(() => deleteInnertubePlaylist(params)),
 );
 
 const transport = new StdioServerTransport();

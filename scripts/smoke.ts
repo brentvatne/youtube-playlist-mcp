@@ -1,39 +1,28 @@
 #!/usr/bin/env bun
-// Read-only smoke test against the real YouTube API. Requires prior `bun run auth`;
-// the Watch Later section runs only if cookies have been exported (`bun run cookies`).
-import { existsSync } from "node:fs";
-import { COOKIES_PATH, getWatchLater } from "../src/innertube";
-import { getPlaylistItems, listMyPlaylists } from "../src/youtube";
+// Read-only smoke test against the real YouTube InnerTube API.
+// Requires cookies: `bun run cookies` first.
+import { getInnertubePlaylistPage, getWatchLater, listMyPlaylists } from "../src/innertube";
 
-const { playlists, totalPlaylists } = await listMyPlaylists({});
-console.log(`Found ${totalPlaylists} playlists:`);
-for (const playlist of playlists) {
-  console.log(`  [${playlist.privacy}] ${playlist.title} (${playlist.itemCount} items) ${playlist.id}`);
+const { playlists } = await listMyPlaylists();
+console.log(`Found ${playlists.length} playlists:`);
+for (const playlist of playlists.slice(0, 15)) {
+  console.log(`  ${playlist.title} (${playlist.videoCount ?? "?"} videos) ${playlist.id}`);
 }
 
-const first = playlists.find((p: any) => p.itemCount > 0);
+const first = playlists.find((p) => (p.videoCount ?? 0) > 0) ?? playlists[0];
 if (first) {
   console.log(`\nFirst page of "${first.title}":`);
-  const { items, totalItems, nextPageToken } = await getPlaylistItems({ playlistId: first.id });
-  for (const item of items.slice(0, 10)) {
-    console.log(`  #${item.position} [${item.status}] ${item.title} (${item.duration ?? "?"}) ${item.videoId}`);
+  const { items, nextContinuationToken } = await getInnertubePlaylistPage({ playlistId: first.id });
+  for (const item of items.slice(0, 5)) {
+    console.log(`  #${item.position} [${item.status}] ${item.title} (${item.duration ?? "?"})`);
   }
-  console.log(`  ... ${totalItems} total items, nextPageToken: ${nextPageToken ?? "none"}`);
-} else {
-  console.log("No non-empty playlists to fetch items from.");
+  console.log(`  ... continuation: ${nextContinuationToken ? "yes" : "none"}`);
 }
 
-if (existsSync(COOKIES_PATH)) {
-  console.log("\nWatch Later (via InnerTube):");
-  const { items, totalItems, nextContinuationToken } = await getWatchLater({});
-  for (const item of items.slice(0, 10)) {
-    console.log(`  #${item.position} [${item.status}] ${item.title} (${item.duration ?? "?"}) ${item.videoId}`);
-  }
-  console.log(
-    `  ... ${totalItems ?? "?"} total items, continuation: ${nextContinuationToken ? "yes" : "none"}`,
-  );
-} else {
-  console.log(`\nSkipping Watch Later: no cookies at ${COOKIES_PATH} (run \`bun run cookies\`).`);
-}
+const wl = await getWatchLater({});
+console.log(
+  `\nWatch Later: ${wl.totalItems ?? wl.items.length} items` +
+    ((wl as { message?: string }).message ? ` (${(wl as { message?: string }).message})` : ""),
+);
 
 console.log("\nSmoke test passed.");

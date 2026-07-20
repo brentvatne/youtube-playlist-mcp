@@ -1,11 +1,14 @@
 // Unofficial InnerTube API (what youtube.com itself uses), authenticated with
 // browser cookies via SAPISID hash. This is the only way to reach Watch Later —
-// the official Data API has returned an empty list for WL since 2016.
+// the official Data API has returned an empty list for WL since 2016 — and it
+// consumes no API quota, so the whole server runs on it.
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { CONFIG_DIR } from "./auth";
 import { diagnoseJsonPath, formatDuration } from "./util";
 
+export const CONFIG_DIR =
+  process.env.YOUTUBE_MCP_CONFIG_DIR ?? join(homedir(), ".config", "youtube-mcp");
 export const COOKIES_PATH = join(CONFIG_DIR, "cookies.txt");
 const ORIGIN = "https://www.youtube.com";
 const CLIENT_VERSION = process.env.YOUTUBE_MCP_CLIENT_VERSION ?? "2.20250310.01.00";
@@ -218,6 +221,60 @@ export async function getInnertubePlaylistPage(params: {
   return { totalItems, nextContinuationToken, items };
 }
 
+// List the user's own playlists (the youtube.com/feed/playlists page).
+// The feed uses either classic renderers or the newer lockupViewModel, so
+// collect both shapes wherever they appear in the tree.
+export async function listMyPlaylists() {
+  const data = await innertube("browse", { browseId: "FEplaylist_aggregation" });
+  const playlists: { id: string; title?: string; videoCount?: number }[] = [];
+  const seen = new Set<string>();
+
+  (function walk(node: any): void {
+    if (node == null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child);
+      return;
+    }
+    const grid = node.gridPlaylistRenderer ?? node.playlistRenderer ?? node.compactPlaylistRenderer;
+    if (grid?.playlistId && !seen.has(grid.playlistId)) {
+      seen.add(grid.playlistId);
+      playlists.push({
+        id: grid.playlistId,
+        title: text(grid.title),
+        videoCount: Number(text(grid.videoCountText)?.match(/[\d,]+/)?.[0]?.replaceAll(",", "")),
+      });
+    }
+    const lockup = node.lockupViewModel;
+    if (
+      lockup?.contentId &&
+      lockup.contentType === "LOCKUP_CONTENT_TYPE_PLAYLIST" &&
+      !seen.has(lockup.contentId)
+    ) {
+      seen.add(lockup.contentId);
+      const overlayText = JSON.stringify(lockup.contentImage ?? {}).match(/(\d[\d,]*) videos?/);
+      playlists.push({
+        id: lockup.contentId,
+        title: lockup.metadata?.lockupMetadataViewModel?.title?.content,
+        videoCount: overlayText ? Number(overlayText[1].replaceAll(",", "")) : undefined,
+      });
+    }
+    for (const value of Object.values(node)) walk(value);
+  })(data);
+
+  if (playlists.length === 0) {
+    throw new Error(
+      `No playlists found in the InnerTube response — YouTube may have changed their ` +
+        `structure, or the cookies may be logged out.`,
+    );
+  }
+  return {
+    playlists: playlists.map((playlist) => ({
+      ...playlist,
+      url: `https://www.youtube.com/playlist?list=${playlist.id}`,
+    })),
+  };
+}
+
 export async function getWatchLater(params: { continuationToken?: string }) {
   return getInnertubePlaylistPage({ playlistId: "WL", ...params });
 }
@@ -282,4 +339,41 @@ export async function addVideosToInnertubePlaylist(params: {
     throw new Error(`Playlist add did not succeed: ${JSON.stringify(data.status ?? data)}`);
   }
   return { status: "added", addedCount: params.videoIds.length };
+}
+
+export async function updateInnertubePlaylist(params: {
+  playlistId: string;
+  title?: string;
+  description?: string;
+  privacy?: "PRIVATE" | "UNLISTED" | "PUBLIC";
+}) {
+  const actions: object[] = [];
+  if (params.title !== undefined) {
+    actions.push({ action: "ACTION_SET_PLAYLIST_NAME", playlistName: params.title });
+  }
+  if (params.description !== undefined) {
+    actions.push({
+      action: "ACTION_SET_PLAYLIST_DESCRIPTION",
+      playlistDescription: params.description,
+    });
+  }
+  if (params.privacy !== undefined) {
+    actions.push({ action: "ACTION_SET_PLAYLIST_PRIVACY", playlistPrivacy: params.privacy });
+  }
+  if (actions.length === 0) {
+    throw new Error("Nothing to update — pass title, description, and/or privacy.");
+  }
+  const data = await innertube("browse/edit_playlist", {
+    playlistId: params.playlistId,
+    actions,
+  });
+  if (data.status !== "STATUS_SUCCEEDED") {
+    throw new Error(`Playlist update did not succeed: ${JSON.stringify(data.status ?? data)}`);
+  }
+  return { status: "updated", playlistId: params.playlistId };
+}
+
+export async function deleteInnertubePlaylist(params: { playlistId: string }) {
+  await innertube("playlist/delete", { playlistId: params.playlistId });
+  return { status: "deleted", playlistId: params.playlistId };
 }

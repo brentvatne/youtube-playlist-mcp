@@ -10,8 +10,7 @@
 // when your YouTube login lives in an agent-browser profile instead.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_DIR } from "../src/auth";
-import { COOKIES_PATH } from "../src/innertube";
+import { CONFIG_DIR, COOKIES_PATH } from "../src/innertube";
 
 const source = process.argv[2] ?? "chrome";
 mkdirSync(CONFIG_DIR, { recursive: true });

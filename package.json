@@ -1,7 +1,7 @@
 {
   "name": "youtube-mcp",
-  "version": "0.1.0",
-  "description": "MCP server for analyzing and cleaning up your YouTube playlists",
+  "version": "0.2.0",
+  "description": "MCP server for analyzing and cleaning up your YouTube playlists, including Watch Later",
   "type": "module",
   "private": true,
   "bin": {
@@ -9,7 +9,6 @@
   },
   "scripts": {
     "start": "bun run src/index.ts",
-    "auth": "bun run scripts/auth.ts",
     "cookies": "bun run scripts/cookies.ts",
     "smoke": "bun run scripts/smoke.ts",
     "typecheck": "bunx tsc --noEmit"
