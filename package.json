@@ -1,0 +1,25 @@
+{
+  "name": "youtube-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for analyzing and cleaning up your YouTube playlists",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "youtube-mcp": "src/index.ts"
+  },
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "auth": "bun run scripts/auth.ts",
+    "cookies": "bun run scripts/cookies.ts",
+    "smoke": "bun run scripts/smoke.ts",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.8.0"
+  }
+}

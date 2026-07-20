@@ -1,0 +1,8 @@
+node_modules/
+
+# Credentials never belong in the repo (they normally live in
+# ~/.config/youtube-mcp/, but guard against local copies too).
+cookies*.txt
+token.json
+oauth-client.json
+*client_secret*.json
