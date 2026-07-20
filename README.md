@@ -1,4 +1,4 @@
-# youtube-mcp
+# youtube-playlist-mcp
 
 MCP server for analyzing and cleaning up your YouTube playlists — **including Watch Later**, which the official YouTube Data API hasn't been able to read since 2016. Built with [Bun](https://bun.sh) and TypeScript (Bun runs the TypeScript directly; there is no build step).
 
@@ -33,7 +33,7 @@ bun install
 bun run cookies                 # reads your Chrome session via yt-dlp
 ```
 
-`bun run cookies` uses `yt-dlp --cookies-from-browser` to decrypt your browser's cookie store (macOS prompts once for Keychain access); you must be logged in to YouTube in that browser. Only youtube.com cookies are kept, saved to `~/.config/youtube-mcp/cookies.txt` (0600). Variants:
+`bun run cookies` uses `yt-dlp --cookies-from-browser` to decrypt your browser's cookie store (macOS prompts once for Keychain access); you must be logged in to YouTube in that browser. Only youtube.com cookies are kept, saved to `~/.config/youtube-playlist-mcp/cookies.txt` (0600). Variants:
 
 ```bash
 bun run cookies safari          # or firefox, brave, edge, ...
@@ -45,7 +45,7 @@ Why not AppleScript? Scripting a browser only exposes `document.cookie`, which e
 Register with Claude Code:
 
 ```bash
-claude mcp add youtube -- bun run /path/to/youtube-mcp/src/index.ts
+claude mcp add youtube -- bun run /path/to/youtube-playlist-mcp/src/index.ts
 ```
 
 Or any MCP client via stdio:
@@ -55,7 +55,7 @@ Or any MCP client via stdio:
   "mcpServers": {
     "youtube": {
       "command": "bun",
-      "args": ["run", "/path/to/youtube-mcp/src/index.ts"]
+      "args": ["run", "/path/to/youtube-playlist-mcp/src/index.ts"]
     }
   }
 }
@@ -76,4 +76,4 @@ bun run typecheck   # tsc --noEmit
 - Deleted/private videos hidden by YouTube ("N unavailable videos are hidden") aren't listed and expose no handle to remove.
 - Watch history (`HL`) is not supported.
 - Batched writes are validated live at 5,000-video scale (batches of 50, ~250 ms apart, zero failures). Keep request rates human-scale anyway.
-- Config lives in `~/.config/youtube-mcp/` (override with `YOUTUBE_MCP_CONFIG_DIR`). Not affiliated with YouTube; mind their Terms of Service.
+- Config lives in `~/.config/youtube-playlist-mcp/` (override with `YOUTUBE_PLAYLIST_MCP_CONFIG_DIR`). Not affiliated with YouTube; mind their Terms of Service.

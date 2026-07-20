@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { diagnoseJsonPath, formatDuration } from "./util";
 
 export const CONFIG_DIR =
-  process.env.YOUTUBE_MCP_CONFIG_DIR ?? join(homedir(), ".config", "youtube-mcp");
+  process.env.YOUTUBE_PLAYLIST_MCP_CONFIG_DIR ??
+  join(homedir(), ".config", "youtube-playlist-mcp");
 export const COOKIES_PATH = join(CONFIG_DIR, "cookies.txt");
 const ORIGIN = "https://www.youtube.com";
 const CLIENT_VERSION = process.env.YOUTUBE_MCP_CLIENT_VERSION ?? "2.20250310.01.00";
@@ -29,8 +30,9 @@ function loadCookies(): CookieJar {
   if (cachedJar) return cachedJar;
   if (!existsSync(COOKIES_PATH)) {
     throw new Error(
-      `No cookies found at ${COOKIES_PATH}. Watch Later requires browser cookies — ` +
-        `run \`bun run cookies\` in the youtube-mcp directory to export them from your browser.`,
+      `No cookies found at ${COOKIES_PATH}. This server requires browser cookies — ` +
+        `run \`bun run cookies\` in the youtube-playlist-mcp directory to export them from ` +
+        `your browser.`,
     );
   }
   const text = readFileSync(COOKIES_PATH, "utf8");

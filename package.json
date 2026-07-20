@@ -1,11 +1,11 @@
 {
-  "name": "youtube-mcp",
+  "name": "youtube-playlist-mcp",
   "version": "0.2.0",
   "description": "MCP server for analyzing and cleaning up your YouTube playlists, including Watch Later",
   "type": "module",
   "private": true,
   "bin": {
-    "youtube-mcp": "src/index.ts"
+    "youtube-playlist-mcp": "src/index.ts"
   },
   "scripts": {
     "start": "bun run src/index.ts",

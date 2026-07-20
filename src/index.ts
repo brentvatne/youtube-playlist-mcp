@@ -30,7 +30,7 @@ async function runTool(handler: () => Promise<object>) {
 
 // All tools use YouTube's internal API with the user's browser cookies (no API
 // quota, no OAuth). If a tool errors about cookies, tell the user to run
-// `bun run cookies` in the youtube-mcp directory.
+// `bun run cookies` in the youtube-playlist-mcp directory.
 
 server.registerTool(
   "youtube_list_playlists",

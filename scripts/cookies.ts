@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Export youtube.com cookies to ~/.config/youtube-mcp/cookies.txt (Netscape format).
+// Export youtube.com cookies to ~/.config/youtube-playlist-mcp/cookies.txt (Netscape format).
 //
 //   bun run cookies                    # from Chrome via yt-dlp (default)
 //   bun run cookies safari|firefox|... # any browser yt-dlp supports
