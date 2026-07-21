@@ -151,8 +151,12 @@ server.registerTool(
       "Re-export youtube.com cookies from the user's browser (via yt-dlp reading the browser's " +
       "cookie store; requires the browser to be logged in to YouTube). Use this whenever tools " +
       "fail with cookie/auth errors, logged-out responses, or suspicious 404s on the user's own " +
-      "playlists. Takes effect immediately — no server restart needed. On macOS a Keychain " +
-      "permission prompt may appear on the user's screen the first time.",
+      "playlists. Takes effect immediately — no server restart needed. IMPORTANT: on macOS this " +
+      "triggers a system password dialog — Keychain asking to release the browser's cookie " +
+      "encryption key (\"security wants to use your confidential information stored in 'Chrome " +
+      "Safe Storage'\"). ALWAYS tell the user this prompt is coming and that it is the OS (not " +
+      "this tool) asking, BEFORE calling this tool — never let a password dialog surprise them. " +
+      "Entering their Mac login password / clicking Allow is expected and safe.",
     inputSchema: {
       browser: z
         .string()
@@ -161,9 +165,29 @@ server.registerTool(
           'Cookie source: "chrome" (default), "safari", "firefox", "brave", "edge", or ' +
             '"agent-browser" (a logged-in agent-browser session)',
         ),
+      userWarnedAboutPasswordPrompt: z
+        .boolean()
+        .describe(
+          "Set true ONLY after you have told the user, in your current response, that a macOS " +
+            "system password dialog (Keychain / 'Chrome Safe Storage') is about to appear and " +
+            "that it is the OS asking, not this tool. The call is rejected otherwise.",
+        ),
     },
   },
-  async (params) => runTool(async () => exportCookies(params.browser ?? "chrome")),
+  async (params) =>
+    runTool(async () => {
+      const needsKeychain = process.platform === "darwin" && params.browser !== "agent-browser";
+      if (needsKeychain && params.userWarnedAboutPasswordPrompt !== true) {
+        throw new Error(
+          "Refused: warn the user first. Tell them macOS is about to show a system password " +
+            "dialog (Keychain asking to release the browser's cookie-store key, e.g. \"security " +
+            "wants to use your confidential information stored in 'Chrome Safe Storage'\") and " +
+            "that entering their Mac login password / clicking Allow is expected. Then retry " +
+            "with userWarnedAboutPasswordPrompt: true.",
+        );
+      }
+      return exportCookies(params.browser ?? "chrome");
+    }),
 );
 
 server.registerTool(
