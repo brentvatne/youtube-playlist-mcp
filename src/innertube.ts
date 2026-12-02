@@ -13,6 +13,9 @@ export const CONFIG_DIR =
 export const COOKIES_PATH = join(CONFIG_DIR, "cookies.txt");
 const ORIGIN = "https://www.youtube.com";
 const CLIENT_VERSION = process.env.YOUTUBE_MCP_CLIENT_VERSION ?? "2.20250310.01.00";
+// A Google login can have several YouTube channels. Without this, requests act as the
+// default one; `bun run channels` lists the page IDs of the others.
+const PAGE_ID = process.env.YOUTUBE_MCP_PAGE_ID;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) " +
   "Chrome/133.0.0.0 Safari/537.36";
@@ -90,6 +93,8 @@ function authHeaders(): Record<string, string> {
     "X-Youtube-Client-Name": "1",
     "X-Youtube-Client-Version": CLIENT_VERSION,
     "User-Agent": USER_AGENT,
+    // YouTube answered 401 to X-Goog-PageId without X-Goog-AuthUser.
+    ...(PAGE_ID ? { "X-Goog-PageId": PAGE_ID, "X-Goog-AuthUser": "0" } : {}),
   };
 }
 
@@ -249,6 +254,39 @@ export async function getInnertubePlaylistPage(params: {
     : undefined;
 
   return { totalItems, nextContinuationToken, items };
+}
+
+// The identities (default account and channels) of the logged-in Google account.
+// pageId is what YOUTUBE_MCP_PAGE_ID expects; the default identity has none.
+export async function listChannels() {
+  const data = await innertube("account/accounts_list", {});
+  const channels: { name?: string; pageId?: string; selected: boolean }[] = [];
+  const find = (node: any, key: string): any => {
+    if (node == null || typeof node !== "object") return undefined;
+    if (node[key] !== undefined) return node[key];
+    for (const value of Object.values(node)) {
+      const found = find(value, key);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  (function walk(node: any): void {
+    if (node == null || typeof node !== "object") return;
+    if (node.accountItem) {
+      const item = node.accountItem;
+      channels.push({
+        name: text(item.accountName),
+        pageId: find(item.serviceEndpoint, "pageIdToken")?.pageId,
+        selected: item.isSelected ?? false,
+      });
+      return;
+    }
+    for (const value of Object.values(node)) walk(value);
+  })(data);
+  if (channels.length === 0) {
+    throw new Error("No identities found in the InnerTube response — YouTube may have changed it.");
+  }
+  return channels;
 }
 
 // List the user's own playlists (the youtube.com/feed/playlists page).

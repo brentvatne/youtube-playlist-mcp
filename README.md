@@ -58,6 +58,17 @@ The only prerequisite is [Bun](https://bun.sh). The entry point is a self-execut
 
 Prefer to do it manually? `bun run cookies` from the repo does the same thing (`bun run cookies safari`, `firefox`, `brave`, `edge`, or `agent-browser` for other sources). Why not AppleScript? Scripting a browser only exposes `document.cookie`, which excludes the HttpOnly cookies (`SID`, `HSID`, `SSID`) that InnerTube auth requires.
 
+## Multiple channels
+
+A Google login can have several YouTube channels. By default the server acts as the default identity, so playlists of another channel don't show up, and exporting cookies again doesn't change that. To select a channel, find its page ID and pass it as `YOUTUBE_MCP_PAGE_ID`:
+
+```bash
+bun run channels   # from the repo, after exporting cookies
+claude mcp add youtube -s user -e YOUTUBE_MCP_PAGE_ID=<page ID> -- ./youtube-playlist-mcp/src/index.ts
+```
+
+Other MCP clients: set it in the server's `env`. This assumes the first account of the browser's login (`X-Goog-AuthUser: 0`).
+
 ## Development
 
 ```bash
