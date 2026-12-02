@@ -10,6 +10,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "cookies": "bun run scripts/cookies.ts",
+    "channels": "bun run scripts/channels.ts",
     "smoke": "bun run scripts/smoke.ts",
     "typecheck": "bunx tsc --noEmit"
   },
